@@ -291,6 +291,20 @@ echo ""
 printf "${BOLD}Step 4 / 6   Build and start all 5 containers${NC}\n"
 echo "──────────────────────────────────────────────────────"
 
+# Build the gateway with --pull FIRST. A plain `up --build` resolves
+# `FROM ghcr.io/gnzsnz/ib-gateway:latest` from Docker's LOCAL copy of that tag,
+# which `build --pull` (the dashboard Update) never refreshes. So a re-run of this
+# script silently rebuilt the gateway on whatever base the box first downloaded —
+# on Nov 24 it put the live box back from TWS 10.52 to April's 10.46, which IBKR
+# desupports on 2026-12-15. The `docker pull` also refreshes that local tag, so
+# any later non-pull build starts from the current gateway too. Not fatal: with
+# no network the build below still uses the cached base.
+info "Pulling the latest IB Gateway base image..."
+docker pull ghcr.io/gnzsnz/ib-gateway:"${IB_GATEWAY_TAG:-latest}" >/dev/null 2>&1 \
+    || warn "Could not pull the IB Gateway base image — building from the cached copy"
+docker compose $ENV_FILE_ARGS build --pull ib_gateway \
+    || warn "ib_gateway --pull build failed — falling back to the cached base"
+
 info "Building images and starting api, scheduler, ib_gateway, web (secrets already running)..."
 
 if docker compose $ENV_FILE_ARGS up -d --build; then

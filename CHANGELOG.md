@@ -1,3 +1,8 @@
+## [5.2.163] — 2026-11-29
+
+### Fixed
+- **Re-running `setup_docker.sh` put the IB Gateway back on an old TWS version.** The setup script built with a plain `docker compose up -d --build`, which takes the gateway's base image from Docker's local copy, the one the box first downloaded. The dashboard Update builds with `--pull` but never refreshed that copy. So on Nov 24 a setup re-run on the live box rebuilt its gateway from April's TWS 10.46.1d instead of 10.52.1d, and IBKR then warned that 1046 is desupported on Dec 15, 2026. The setup script now pulls the latest gateway base and builds the gateway with `--pull` before starting everything, and the dashboard Update also refreshes the local copy. With no network, both fall back to the cached base with a warning. To move a box that's already on the old version, run Update from the dashboard (approve IB Key 2FA on live).
+
 ## [5.2.160] — 2026-11-21
 
 ### Fixed

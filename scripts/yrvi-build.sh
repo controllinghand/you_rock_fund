@@ -333,6 +333,12 @@ else
         # self-heals in docker/ib-gateway/entrypoint.sh recover any version skew
         # on first boot (with a 🔄 Discord alert). NOTE: restarting the gateway
         # forces an IB Key 2FA approval on the LIVE box, every upgrade.
+        # `build --pull` uses the newest base but leaves Docker's LOCAL
+        # ghcr.io/gnzsnz/ib-gateway:latest tag at whatever was first downloaded,
+        # and a later plain `up --build` (setup_docker.sh before v5.2.163) builds
+        # from that stale tag. Refresh it here too. Not fatal offline.
+        docker pull ghcr.io/gnzsnz/ib-gateway:"${IB_GATEWAY_TAG:-latest}" >/dev/null 2>&1 \
+            || warn "Could not refresh the local IB Gateway base tag (offline?) — continuing"
         info "Building ib_gateway (--pull — may adopt a newer upstream TWS)..."
         if run_with_build_timeout docker compose $ENV_FILE_ARGS build --pull ib_gateway; then
             docker compose $ENV_FILE_ARGS up -d --no-deps --force-recreate ib_gateway
