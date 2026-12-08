@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom'
-import { LayoutDashboard, TrendingUp, Calendar, History, Settings, Lock, HelpCircle } from 'lucide-react'
+import { LayoutDashboard, Gauge, TrendingUp, Calendar, History, Settings, Lock, HelpCircle } from 'lucide-react'
 import StatusBar from './components/StatusBar.jsx'
 import { UnsavedChangesProvider, useUnsavedChanges } from './components/UnsavedChanges.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import FundTracking from './pages/FundTracking.jsx'
 import Performance from './pages/Performance.jsx'
 import ThisWeek from './pages/ThisWeek.jsx'
 import TradeHistory from './pages/TradeHistory.jsx'
@@ -13,6 +14,7 @@ import Help from './pages/Help.jsx'
 
 const NAV = [
   { path: '/',             label: 'Dashboard',     icon: LayoutDashboard, end: true },
+  { path: '/fund-tracking',label: 'Fund Tracking', icon: Gauge },
   { path: '/performance',  label: 'Performance',   icon: TrendingUp },
   { path: '/this-week',    label: 'This Week',     icon: Calendar },
   { path: '/trade-history',label: 'Trade History', icon: History },
@@ -119,6 +121,7 @@ function Shell() {
           <main className="flex-1 overflow-y-auto p-3 lg:p-6">
             <Routes>
               <Route path="/"              element={<Dashboard />} />
+              <Route path="/fund-tracking" element={<FundTracking />} />
               <Route path="/performance"   element={<Performance />} />
               <Route path="/this-week"     element={<ThisWeek />} />
               <Route path="/trade-history" element={<TradeHistory />} />

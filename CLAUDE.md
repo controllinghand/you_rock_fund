@@ -71,6 +71,7 @@ wheel_manager.py   → Assignment detection, screener-based exits, ~0.20-delta c
 risk_manager.py    → Daily price checks, stop loss alerts, weekly P&L tracking
 cash_park.py       → Optional cash sweep: Monday buys the week's undeployed remainder in QQQ/SGOV (fractional via cashQty; capped at settled cash + 10% net-liq; only when all option slots filled), sells it on the week's last trading day
 scheduler.py       → APScheduler orchestration for all jobs
+nav_history.py     → Net Liq history for the Dashboard's Yahoo-style period chart (/data/nav_history.json, keyed by IBKR account id): recorded on every api IBKR read + a 5-min market-hours reader thread; past days are never rewritten; display cache only
 state.json         → Persisted system state (see schema below)
 ```
 
@@ -335,6 +336,9 @@ All orders — CSPs, covered calls, stop loss sells — use the same escalation:
 - Run Screener's last result is saved to /data/last_screener.json (a UI cache, not trading state) and
   served by GET /api/screener/last with `running_since`, so This Week shows it on return and follows a
   preview still running server-side. A concurrent /api/screener gets 409 (v5.2.145)
+- Dashboard (v5.2.164) is the plain-English view for non-traders (account value + period chart, My Fund, This Week %
+  + 52-week what-if, "How it adds up" which must always tie to Net Liq via its balancing line). The operator view
+  (IBKR tiles, Capital Deployed, holdings table) moved unchanged to the Fund Tracking tab (/fund-tracking)
 - All operational alerts are persisted in-app (/data/alerts.json) AND sent to Discord via the single
   _send_discord_alert chokepoint in api.py; the dashboard bell reads GET /api/alerts (per-box, standalone)
 
