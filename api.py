@@ -33,6 +33,7 @@ from secrets_client import get_secret
 from app_identity import request_headers
 from market_calendar import is_market_holiday, is_first_trading_day_of_week
 from tracks import all_tracks, resolve_track
+import nav_history
 
 # The api is an entry point and had never configured the root logger, so the
 # first lazily-imported module (wheel_manager, on a dashboard Run Now) captured
@@ -2153,6 +2154,23 @@ def _apply_csp_m_vix_migration() -> None:
         print(f"[api/migration] CSP-M VIX migration failed (retries next start): {e}")
 
 
+def _run_nav_recorder() -> None:
+    """Read Net Liq every 5 minutes during market hours so the Dashboard's
+    account-value chart fills in even when nobody has the dashboard open (the
+    read itself records — see _fetch_ibkr_data). Uses the same 30s-cached
+    snapshot as every endpoint, so an open dashboard adds no extra fetches.
+    Stays off the gateway while trading is paused (paused = gateway down)."""
+    time.sleep(60)  # let the gateway settle after an api start
+    while True:
+        try:
+            if not _trading_paused() and nav_history.market_open_now():
+                _get_ibkr_data(load_settings())
+            nav_history.flush()
+        except Exception as e:
+            print(f"[api] nav recorder: {e}")
+        time.sleep(nav_history.INTRADAY_STEP_SEC)
+
+
 @app.on_event("startup")
 async def _startup() -> None:
     # One-time settings migrations (marker-gated); off the event loop so a first-boot
@@ -2167,6 +2185,8 @@ async def _startup() -> None:
     threading.Thread(target=_run_watchdog_selfheal_monitor, daemon=True,
                      name="yrvi-watchdog-selfheal").start()
     print("[api] Watchdog self-heal monitor started")
+    threading.Thread(target=_run_nav_recorder, daemon=True,
+                     name="yrvi-nav-recorder").start()
     if CONTAINERIZED:
         t2 = threading.Thread(target=_run_gateway_log_monitor, daemon=True, name="yrvi-gateway-log-monitor")
         t2.start()
@@ -2958,6 +2978,14 @@ def _fetch_ibkr_data(settings: dict, now: float) -> dict:
     # NOTE: no disconnect on success — the connection is deliberately persistent
     # (see _ibkr_connection). Disconnecting here is what created a new client
     # registration on every poll.
+
+    # Feed the Dashboard's account-value chart (nav_history). Only a real read
+    # of a known account counts — a failed fetch leaves account_value None.
+    if result.get("account") and result.get("account_value"):
+        try:
+            nav_history.record(result["account"], result["account_value"])
+        except Exception as e:
+            print(f"[api] nav_history record failed: {e}")
 
     _ibkr_cache["data"] = result
     _ibkr_cache["ts"]   = now
@@ -3908,6 +3936,32 @@ def get_performance():
         "net_growth":     net_growth,
         "net_growth_pct": net_growth_pct,
     }
+
+@app.get("/api/account-history")
+def account_history():
+    """Net Liq history for the Dashboard's period chart (5D/1M/…/All), for the
+    account the api is connected to right now, plus the fund's starting point.
+
+    "Started with" is the Fund Budget setting at the date of the first traded
+    week — the app has no record of deposits, so "All" measures from there.
+    """
+    settings = load_settings()
+    cached   = _ibkr_cache.get("data") or {}
+    account  = cached.get("account") or settings.get("account") or ""
+    ytd      = load_ytd()
+    weeks    = ytd.get("weeks", [])
+    hist     = nav_history.history(account) if account else {"daily": [], "intraday": []}
+    return {
+        "account":        account,
+        "trading_mode":   settings.get("trading_mode", "paper"),
+        "capital":        settings.get("fund_budget", 250_000),
+        "inception_date": min(w["week_start"] for w in weeks) if weeks else None,
+        "net_liq":        cached.get("account_value"),
+        "daily":          hist["daily"],
+        "intraday":       hist["intraday"],
+        "market_open":    nav_history.market_open_now(),
+    }
+
 
 # The last Run Screener result, so leaving This Week (or reloading, or opening it on
 # another device) doesn't throw away a 1–2 min preview. File-backed for the same
