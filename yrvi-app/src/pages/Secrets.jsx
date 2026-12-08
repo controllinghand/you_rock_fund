@@ -25,6 +25,7 @@ const LABELS = {
   // discord_feedback_webhook_url is DEAD (v5.2.122): api.py ignores it and always uses the relay. Hidden — see deriveSecrets filter.
   flex_token:    { label: 'IBKR Flex Token',    required: false, description: 'Flex Web Service token from IBKR Portal → Performance & Reports → Flex Queries. Required for "Fetch from IBKR" in the Reconciler.' },
   flex_query_id: { label: 'IBKR Flex Query ID', required: false, description: 'Numeric query ID of your Activity Flex Query (Executions sub-type, XML format). Required for "Fetch from IBKR" in the Reconciler.' },
+  flex_nav_query_id: { label: 'IBKR Flex NAV Query ID', required: false, description: 'Fills in the Dashboard chart\'s past days from IBKR. In IBKR Portal → Performance & Reports → Flex Queries, create an Activity Flex Query with only the "Net Asset Value (NAV) in Base" section, Period "Last 365 Calendar Days", Format XML — then paste its query ID here. Uses the Flex Token above. Live accounts only (IBKR has no Flex for paper).' },
 }
 
 function deriveSecrets(statusSecrets) {

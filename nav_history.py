@@ -139,3 +139,67 @@ def history(account: str) -> dict:
             "daily":    sorted(acct["daily"].items()),
             "intraday": list(acct["intraday"]),
         }
+
+
+# ── Backfill from IBKR Flex (daily NAV) ────────────────────────────
+# The app only knows days it was running for. IBKR keeps the official daily
+# account value; a Flex Activity query with the "Net Asset Value (NAV) in Base"
+# section (EquitySummaryByReportDateInBase rows) and period "Last 365 Calendar
+# Days" returns a year of it. Backfill only ADDS days the app is missing — a day
+# already on record is never rewritten.
+
+_DATE_FORMATS = ("%Y%m%d", "%Y-%m-%d", "%m/%d/%Y", "%Y/%m/%d", "%m/%d/%y")
+
+
+def _parse_date(s: str):
+    s = (s or "").strip().split(";")[0].split(" ")[0]
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def parse_flex_nav(xml_str: str) -> dict:
+    """{account_id: {YYYY-MM-DD: total}} from a Flex statement's
+    EquitySummaryByReportDateInBase rows."""
+    import xml.etree.ElementTree as XET
+    root = XET.fromstring(xml_str)
+    out: dict = {}
+    for stmt in root.iter("FlexStatement"):
+        stmt_acct = stmt.get("accountId", "")
+        for row in stmt.iter("EquitySummaryByReportDateInBase"):
+            acct = row.get("accountId") or stmt_acct
+            d = _parse_date(row.get("reportDate", ""))
+            try:
+                total = float(row.get("total", ""))
+            except ValueError:
+                continue
+            if acct and d and total > 0:
+                out.setdefault(acct, {})[d.isoformat()] = round(total, 2)
+    return out
+
+
+def backfill(account: str, days: dict, now: datetime | None = None) -> int:
+    """Add missing daily values for `account`. Skips today (the live reads own
+    it) and non-trading days. Returns how many days were added."""
+    today = (now or datetime.now(ET)).astimezone(ET).date().isoformat()
+    added = 0
+    with _lock:
+        d = _load()
+        acct = d["accounts"].setdefault(account, {"daily": {}, "intraday": []})
+        for day, value in days.items():
+            if day >= today or day in acct["daily"]:
+                continue
+            try:
+                if not is_trading_day(datetime.strptime(day, "%Y-%m-%d").date()):
+                    continue
+            except ValueError:
+                continue
+            acct["daily"][day] = value
+            added += 1
+        if added:
+            acct["daily"] = dict(sorted(acct["daily"].items()))
+            _save()
+    return added
