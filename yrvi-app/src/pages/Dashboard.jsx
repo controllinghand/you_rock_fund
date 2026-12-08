@@ -350,6 +350,19 @@ export default function Dashboard() {
             Daily tracking began {fmtDay(series.partialSince)}, so this view starts there. It fills in by itself as the days go by.
           </div>
         )}
+        {(series.partialSince || (period === 'All' && series.gapAfterStart)) && (() => {
+          const st = hist?.backfill?.result?.status
+          if (st === 'not_configured') return (
+            <div className="mt-1.5 ml-5 text-xs text-gray-500">
+              On a live account, IBKR can fill in the past year:{' '}
+              <Link to="/secrets" className="underline text-blue-600 dark:text-blue-400">add an IBKR Flex NAV Query ID</Link>.
+            </div>)
+          if (st === 'error' || st === 'no_nav_rows') return (
+            <div className="mt-1.5 ml-5 text-xs text-amber-600 dark:text-amber-400">
+              Couldn't fill in past days from IBKR: {hist.backfill.result.detail}
+            </div>)
+          return null
+        })()}
         {period === 'All' && series.gapAfterStart && (
           <div className="mt-3 flex items-start gap-1.5 text-xs text-gray-500">
             <Info size={13} className="shrink-0 mt-0.5" />

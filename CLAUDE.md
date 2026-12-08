@@ -71,7 +71,7 @@ wheel_manager.py   → Assignment detection, screener-based exits, ~0.20-delta c
 risk_manager.py    → Daily price checks, stop loss alerts, weekly P&L tracking
 cash_park.py       → Optional cash sweep: Monday buys the week's undeployed remainder in QQQ/SGOV (fractional via cashQty; capped at settled cash + 10% net-liq; only when all option slots filled), sells it on the week's last trading day
 scheduler.py       → APScheduler orchestration for all jobs
-nav_history.py     → Net Liq history for the Dashboard's Yahoo-style period chart (/data/nav_history.json, keyed by IBKR account id): recorded on every api IBKR read + a 5-min market-hours reader thread; past days are never rewritten; display cache only
+nav_history.py     → Net Liq history for the Dashboard's Yahoo-style period chart (/data/nav_history.json, keyed by IBKR account id): recorded on every api IBKR read + a 5-min market-hours reader thread; past days are never rewritten; display cache only. Gaps fill from IBKR Flex daily NAV (v5.2.165): flex_token + a SEPARATE flex_nav_query_id (NAV-in-Base section, last 365 days) — never the Reconciler's trades query, whose year-long period could rewrite ytd_tracker. Runs at api start + once per ET day; adds missing days only; POST /api/account-history/backfill runs it now
 state.json         → Persisted system state (see schema below)
 ```
 

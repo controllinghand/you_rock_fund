@@ -2154,6 +2154,41 @@ def _apply_csp_m_vix_migration() -> None:
         print(f"[api/migration] CSP-M VIX migration failed (retries next start): {e}")
 
 
+# Last Flex NAV backfill (in memory; the dashboard shows it). One automatic run
+# per ET day — IBKR publishes a day's NAV overnight, so it also heals any day
+# the box was down for.
+_nav_backfill_status: dict = {"last_run": None, "last_day": None, "result": None}
+
+
+def _nav_backfill() -> dict:
+    """Fill missing days of the account-value chart from IBKR Flex daily NAV.
+    Needs flex_token + flex_nav_query_id (a separate query from the trades one
+    the Reconciler uses, so a year-long period can never touch ytd_tracker)."""
+    token    = _read_secret_or_env("flex_token",        "IBKR_FLEX_TOKEN")
+    query_id = _read_secret_or_env("flex_nav_query_id", "IBKR_FLEX_NAV_QUERY_ID")
+    if not token or not query_id:
+        result = {"status": "not_configured"}
+    else:
+        try:
+            from reconciler import _fetch_flex_xml
+            parsed = nav_history.parse_flex_nav(_fetch_flex_xml(token, query_id))
+            if not parsed:
+                result = {"status": "no_nav_rows",
+                          "detail": "The Flex query returned no daily NAV — add the "
+                                    "'Net Asset Value (NAV) in Base' section to it."}
+            else:
+                added = {acct: nav_history.backfill(acct, days) for acct, days in parsed.items()}
+                result = {"status": "ok", "added": added,
+                          "days_in_report": {a: len(d) for a, d in parsed.items()}}
+        except Exception as e:
+            result = {"status": "error", "detail": str(e)}
+    print(f"[api] nav backfill: {result}")
+    _nav_backfill_status.update(
+        last_run=datetime.now(ET).isoformat(timespec="seconds"),
+        last_day=datetime.now(ET).date().isoformat(), result=result)
+    return result
+
+
 def _run_nav_recorder() -> None:
     """Read Net Liq every 5 minutes during market hours so the Dashboard's
     account-value chart fills in even when nobody has the dashboard open (the
@@ -2166,6 +2201,9 @@ def _run_nav_recorder() -> None:
             if not _trading_paused() and nav_history.market_open_now():
                 _get_ibkr_data(load_settings())
             nav_history.flush()
+            # Once a day (and once at start): fill gaps from IBKR Flex.
+            if _nav_backfill_status["last_day"] != datetime.now(ET).date().isoformat():
+                _nav_backfill()
         except Exception as e:
             print(f"[api] nav recorder: {e}")
         time.sleep(nav_history.INTRADAY_STEP_SEC)
@@ -3960,7 +3998,14 @@ def account_history():
         "daily":          hist["daily"],
         "intraday":       hist["intraday"],
         "market_open":    nav_history.market_open_now(),
+        "backfill":       _nav_backfill_status,
     }
+
+
+@app.post("/api/account-history/backfill")
+def account_history_backfill():
+    """Run the IBKR Flex daily-NAV backfill now (it also runs once a day)."""
+    return _nav_backfill()
 
 
 # The last Run Screener result, so leaving This Week (or reloading, or opening it on

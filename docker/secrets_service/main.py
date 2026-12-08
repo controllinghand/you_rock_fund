@@ -27,6 +27,7 @@ OPTIONAL_SECRETS = [
     "discord_feedback_webhook_url",
     "flex_token",
     "flex_query_id",
+    "flex_nav_query_id",
 ]
 ALL_SECRETS = REQUIRED_SECRETS + OPTIONAL_SECRETS
 
