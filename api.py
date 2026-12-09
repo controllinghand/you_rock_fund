@@ -2162,9 +2162,14 @@ _nav_backfill_status: dict = {"last_run": None, "last_day": None, "result": None
 
 def _nav_backfill() -> dict:
     """Fill missing days of the account-value chart from IBKR Flex daily NAV.
-    Needs flex_token + flex_nav_query_id (a separate query from the trades one
+    Needs flex_nav_token (or flex_token) + flex_nav_query_id (a separate query from the trades one
     the Reconciler uses, so a year-long period can never touch ytd_tracker)."""
-    token    = _read_secret_or_env("flex_token",        "IBKR_FLEX_TOKEN")
+    # A login with both a live and a paper account has a Flex token per account,
+    # and a token only runs queries built under its own account. flex_token
+    # serves the Reconciler's trades query (often the live one), so the NAV query
+    # can bring its own token; empty = share flex_token.
+    token    = (_read_secret_or_env("flex_nav_token",   "IBKR_FLEX_NAV_TOKEN")
+                or _read_secret_or_env("flex_token",    "IBKR_FLEX_TOKEN"))
     query_id = _read_secret_or_env("flex_nav_query_id", "IBKR_FLEX_NAV_QUERY_ID")
     if not token or not query_id:
         result = {"status": "not_configured"}
@@ -2210,8 +2215,15 @@ def _run_nav_recorder() -> None:
             if not _trading_paused() and nav_history.market_open_now():
                 _get_ibkr_data(load_settings())
             nav_history.flush()
-            # Once a day (and once at start): fill gaps from IBKR Flex.
+            # Once a day (and once at start): fill gaps from IBKR Flex. A failed
+            # run (IBKR's "try again shortly", a network blip) retries after 30 min
+            # rather than waiting for tomorrow.
             if _nav_backfill_status["last_day"] != datetime.now(ET).date().isoformat():
+                _nav_backfill()
+            elif ((_nav_backfill_status.get("result") or {}).get("status") == "error"
+                  and _nav_backfill_status.get("last_run")
+                  and datetime.now(ET) - datetime.fromisoformat(_nav_backfill_status["last_run"])
+                      >= timedelta(minutes=30)):
                 _nav_backfill()
         except Exception as e:
             print(f"[api] nav recorder: {e}")

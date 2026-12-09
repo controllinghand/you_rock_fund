@@ -28,6 +28,7 @@ OPTIONAL_SECRETS = [
     "flex_token",
     "flex_query_id",
     "flex_nav_query_id",
+    "flex_nav_token",
 ]
 ALL_SECRETS = REQUIRED_SECRETS + OPTIONAL_SECRETS
 
