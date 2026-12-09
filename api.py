@@ -2171,8 +2171,17 @@ def _nav_backfill() -> dict:
     else:
         try:
             from reconciler import _fetch_flex_xml
-            parsed = nav_history.parse_flex_nav(_fetch_flex_xml(token, query_id))
-            if not parsed:
+            try:
+                parsed = nav_history.parse_flex_nav(_fetch_flex_xml(token, query_id))
+            except nav_history.FlexNavNoDates:
+                parsed = None
+                result = {"status": "no_nav_dates",
+                          "detail": "The Flex query's NAV rows have no dates — edit the "
+                                    "query and tick 'Report Date' (or Select All) in the "
+                                    "'Net Asset Value (NAV) in Base' section."}
+            if parsed is None:
+                pass
+            elif not parsed:
                 result = {"status": "no_nav_rows",
                           "detail": "The Flex query returned no daily NAV — add the "
                                     "'Net Asset Value (NAV) in Base' section to it."}
