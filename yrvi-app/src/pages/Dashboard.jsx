@@ -354,10 +354,10 @@ export default function Dashboard() {
           const st = hist?.backfill?.result?.status
           if (st === 'not_configured') return (
             <div className="mt-1.5 ml-5 text-xs text-gray-500">
-              On a live account, IBKR can fill in the past year:{' '}
+              IBKR can fill in the past year:{' '}
               <Link to="/secrets" className="underline text-blue-600 dark:text-blue-400">add an IBKR Flex NAV Query ID</Link>.
             </div>)
-          if (st === 'error' || st === 'no_nav_rows') return (
+          if (st === 'error' || st === 'no_nav_rows' || st === 'no_nav_dates') return (
             <div className="mt-1.5 ml-5 text-xs text-amber-600 dark:text-amber-400">
               Couldn't fill in past days from IBKR: {hist.backfill.result.detail}
             </div>)

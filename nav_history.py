@@ -161,23 +161,35 @@ def _parse_date(s: str):
     return None
 
 
+class FlexNavNoDates(ValueError):
+    """The NAV section came back without its Report Date field, so no value
+    can be placed on a day. Seen on a real query built without "select all"."""
+
+
 def parse_flex_nav(xml_str: str) -> dict:
     """{account_id: {YYYY-MM-DD: total}} from a Flex statement's
-    EquitySummaryByReportDateInBase rows."""
+    EquitySummaryByReportDateInBase rows. Raises FlexNavNoDates when the rows
+    are there but none carries a reportDate."""
     import xml.etree.ElementTree as XET
     root = XET.fromstring(xml_str)
     out: dict = {}
+    rows = dated = 0
     for stmt in root.iter("FlexStatement"):
         stmt_acct = stmt.get("accountId", "")
         for row in stmt.iter("EquitySummaryByReportDateInBase"):
+            rows += 1
             acct = row.get("accountId") or stmt_acct
             d = _parse_date(row.get("reportDate", ""))
+            if d:
+                dated += 1
             try:
                 total = float(row.get("total", ""))
             except ValueError:
                 continue
             if acct and d and total > 0:
                 out.setdefault(acct, {})[d.isoformat()] = round(total, 2)
+    if rows and not dated:
+        raise FlexNavNoDates(f"{rows} NAV rows but none has a Report Date")
     return out
 
 
