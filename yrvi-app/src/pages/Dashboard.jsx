@@ -12,6 +12,13 @@ import { useThemeContext } from '../ThemeProvider.jsx'
 import { useCountdown, RunProgress } from './FundTracking.jsx'
 
 const PERIODS = ['1D', '5D', '1M', '6M', 'YTD', '1Y', '5Y', 'All']
+// The chart's period choice, remembered per device (private mode / blocked
+// storage just falls back to 1M).
+const PERIOD_KEY = 'yrvi.dashboard.period'
+function savedPeriod() {
+  try { const p = localStorage.getItem(PERIOD_KEY); return PERIODS.includes(p) ? p : '1M' }
+  catch { return '1M' }
+}
 const PERIOD_LABEL = {
   '1D': 'Today', '5D': 'Past 5 days', '1M': 'Past month', '6M': 'Past 6 months',
   YTD: 'Year to date', '1Y': 'Past year', '5Y': 'Past 5 years', All: 'Since you started',
@@ -206,7 +213,7 @@ export default function Dashboard() {
   const [status, setStatus]   = useState(null)
   const [runStatus, setRun]   = useState(null)
   const [loading, setLoading] = useState(true)
-  const [period, setPeriod]   = useState('1M')
+  const [period, setPeriod]   = useState(savedPeriod)
   const [hover, setHover]     = useState(null)
   const [basis, setBasis]     = useState('week')   // 'week' | 'avg' for the projection
 
@@ -338,7 +345,7 @@ export default function Dashboard() {
 
         <div className="flex flex-wrap gap-1 mt-2">
           {PERIODS.map(p => (
-            <button key={p} onClick={() => { setPeriod(p); setHover(null) }}
+            <button key={p} onClick={() => { setPeriod(p); setHover(null); try { localStorage.setItem(PERIOD_KEY, p) } catch {} }}
               className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                 p === period ? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>{p}</button>
