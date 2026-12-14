@@ -463,7 +463,12 @@ def run_discord_preview():
         targets      = get_top_targets(10)
         filtered     = [t for t in targets if t["ticker"] not in skip_tickers]
         budget       = TOTAL_FUND_BUDGET + freed - reserved
-        target_n     = max(1, NUM_POSITIONS - active_count)
+        # positions_per_50k: one slot per $50k (min 2), like the Monday run
+        slots_total  = NUM_POSITIONS
+        if get_settings().get("positions_per_50k", False):
+            import trend
+            slots_total = trend.slots(budget + reserved)
+        target_n     = max(1, slots_total - active_count)
         positions    = size_all(filtered, budget=budget, num_positions=target_n)
         post_preview(positions, budget)
         log.info("✅ Discord preview posted")

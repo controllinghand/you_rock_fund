@@ -505,6 +505,10 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
     # fill, it stays empty until the next cycle rather than opening a put with only
     # 1–2 weeks left. A dry run (Run Screener / Saturday preview) still sizes the
     # plan so the next entry can be previewed.
+    # A week where no new puts may open (monthly outside its window, trend filter's
+    # gate shut). The per-$50k slot count below never reopens those slots.
+    slots_gated = False
+
     import tenor
     monthly = tenor.cycle() if tenor.active(settings) == tenor.MONTHLY else None
     if monthly and not monthly["in_window"] and target_fills > 0:
@@ -515,6 +519,7 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
             log.info(f"  🌙 Monthly puts — {target_fills} open slot(s) wait for the next entry "
                      f"{monthly['next_entry']} (current cycle expires {monthly['next_expiry']})")
             target_fills = 0
+            slots_gated  = True
 
     # YRVI-MT 🚢: new puts open only in a put-gate week (SPY at or below its 50-day
     # average on Friday's close). A QQQ-park or cash week opens none, like the
@@ -525,6 +530,7 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
         log.info(f"  🚢 Trend filter: put gate closed — {why}; no new puts "
                  f"({target_fills} slot(s) stay open)")
         target_fills = 0
+        slots_gated  = True
 
     # Compute the budget up front — even on an all-wheel week — so the cash sweep can
     # always derive remainder = effective_budget − total_capital (zeroing it here made
@@ -532,6 +538,18 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
     effective_budget, buying_power, net_liq = _compute_effective_budget(
         compound_enabled, cash_account, account_summary, fund_budget,
         freed_capital, reserved_capital)
+
+    # Positions per $50k (positions_per_50k, opt-in, v5.2.170): the website funds'
+    # rule — one slot per $50k of net liq, never fewer than 2 (trend.slots, the
+    # same count YRVI-MT uses) — in place of the fixed num_positions, so a box can
+    # match its website fund. Budget is still split evenly across the slots.
+    if (settings.get("positions_per_50k", False) and not trend_week and not slots_gated):
+        import trend
+        num_positions = trend.slots(net_liq or fund_budget)
+        target_fills  = max(0, num_positions - active_wheel_count - open_csp_count)
+        log.info(f"  🧮 Positions per $50k: {num_positions} slot(s) at net liq "
+                 f"${(net_liq or 0):,.0f} → {target_fills} open "
+                 f"({active_wheel_count} wheel + {open_csp_count} open CSP)")
 
     # YRVI-MT slots replace num_positions: max(2, NAV/$50k) in all, less the wheel
     # holdings and open puts (the website fund's count). Only in a put-gate week.
@@ -561,7 +579,8 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
         result = {
             "positions": [], "raw_targets": [], "filtered_count": 0,
             "monthly": {k: str(v) for k, v in monthly.items()} if monthly else None,
-            "effective_budget": effective_budget, "target_fills": 0, "total_premium": 0,
+            "effective_budget": effective_budget, "target_fills": 0, "num_positions": num_positions,
+            "total_premium": 0,
             "total_capital": 0, "compound_enabled": compound_enabled,
             "cash_account": cash_account, "buying_power": buying_power,
             "already_open_put_tickers": already_open_puts,
@@ -690,6 +709,7 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
         "filtered_count":          len(all_targets) - len(filtered_targets),
         "effective_budget":        effective_budget,
         "target_fills":            target_fills,
+        "num_positions":           num_positions,
         "total_premium":           total_premium,
         "total_capital":           total_capital,
         "compound_enabled":        compound_enabled,

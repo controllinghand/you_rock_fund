@@ -4164,7 +4164,7 @@ def _run_screener():
             # Recovery reconciliation — positions already open in IBKR that a re-run skips:
             "already_open_put_tickers": csp.get("already_open_put_tickers", []),
             "target_fills":         csp.get("target_fills", 0),
-            "num_positions":        settings.get("num_positions", 5),
+            "num_positions":        csp.get("num_positions") or settings.get("num_positions", 5),
             # Cash sweep decision for this plan (buy / skip + reason), or None when off:
             "cash_park":            cash_park_eval,
             # YRVI-MT 🚢 week (gates + candidate count), or None when the trend filter is off:
@@ -4223,6 +4223,7 @@ class SettingsUpdate(BaseModel):
     fund_budget:              Optional[float] = None
     goal_pct:                 Optional[float] = None
     num_positions:            Optional[int]   = None
+    positions_per_50k:        Optional[bool]  = None
     max_position_size:        Optional[float] = None
     max_delta:                Optional[float] = None
     min_buffer_pct:           Optional[float] = None

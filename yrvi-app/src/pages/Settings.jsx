@@ -637,7 +637,7 @@ export default function SettingsPage() {
   }, [unsaved, setDirty])
 
   const DEFAULTS = {
-    fund_budget: 250000, goal_pct: 0.24, num_positions: 5,
+    fund_budget: 250000, goal_pct: 0.24, num_positions: 5, positions_per_50k: false,
     max_position_size: 70000, max_delta: 0.21, min_buffer_pct: 0.05,
     earnings_filter_days: 7, wheel_cc_ignore_earnings_filter: true,
     wheel_retention_market_cap_min: 5000000000,
@@ -940,7 +940,17 @@ export default function SettingsPage() {
             )}
           </div>
         )}
-        <SliderRow label="# Positions"  value={settings.num_positions}    min={1}      max={10}                  format={v => `${v} positions`}           onChange={v => set('num_positions', v)} />
+        <Toggle
+          label="One position per $50K"
+          sub="Match the website funds: one put per $50K of account value, never fewer than 2 (5 at $250K, 6 at $300K). The count grows or shrinks with the account each Monday, and the money is split evenly across the positions. Off = the fixed # Positions below."
+          checked={!!settings.positions_per_50k}
+          onChange={v => set('positions_per_50k', v)}
+        />
+        {settings.positions_per_50k ? (
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400"># Positions is set by account value while this is on.</p>
+        ) : (
+          <SliderRow label="# Positions"  value={settings.num_positions}    min={1}      max={10}                  format={v => `${v} positions`}           onChange={v => set('num_positions', v)} />
+        )}
         <SliderRow label="Max Position" value={settings.max_position_size} min={10000} max={200000}  step={5000}  format={v => `$${v.toLocaleString()}`} onChange={v => set('max_position_size', v)} />
         {settings.compound_enabled !== false && (
           <p className="mt-1 text-xs text-amber-500 dark:text-amber-400">Max Position ignored in compound mode — each slot is sized by net balance ÷ # positions.</p>
