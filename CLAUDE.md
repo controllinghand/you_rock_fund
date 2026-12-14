@@ -315,6 +315,11 @@ All orders — CSPs, covered calls, stop loss sells — use the same escalation:
   98% ceiling kept; no 10% / unfilled-slot cap). Gate off → monday_runner._mt_park_before_run sells ALL of it
   and holds the proceeds back from that day's CSP budget (unsettled, like the website fund). The Thu/Fri
   sell job skips MT boxes; the wheel never adopts QQQ there
+- Positions per $50k (positions_per_50k, opt-in, default OFF, v5.2.170): the website funds' slot rule in place of
+  the fixed num_positions — one put slot per $50k of net liq, never fewer than 2 (trend.slots, the count YRVI-MT
+  uses), recomputed each Monday in monday_runner.run_csp_pipeline after net liq is known; the budget is still split
+  evenly. Never reopens slots a monthly-out-of-window or trend-gate week closed. Lets a box match its website fund
+  (which from 2027 starts at $250k = 5 slots)
 - Spare-cash put top-up (csp_topup_enabled, opt-in, default OFF, v5.2.159): inside trader.execute_positions,
   after EVERY slot filled, spend cash_park.spare_cash's figure (what the sweep would park, + this week's
   premium) on more contracts of this run's filled puts (round-robin, rank order, same strike/expiry, each
