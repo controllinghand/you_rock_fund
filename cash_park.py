@@ -492,7 +492,8 @@ def maybe_buy_park(csp_outcome: dict, context: dict, dry_run: bool = False,
     all_filled = mt or fills >= target
 
     if mt and not trend_week.get("park_gate"):
-        why = "puts gate open" if trend_week.get("csp_gate") else "cash week"
+        why = ("no Friday snapshot — QQQ unchanged" if trend_week.get("calls_only")
+               else "puts gate open" if trend_week.get("csp_gate") else "cash week")
         log.info(f"  🚢 Trend filter: park gate OFF ({why}) — no QQQ bought")
         return _finish({"status": "skipped_trend_gate",
                         "message": f"Trend filter: no QQQ this week ({why})"})

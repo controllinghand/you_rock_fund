@@ -4188,7 +4188,7 @@ def _trend_summary(week: dict | None) -> dict | None:
     if not week:
         return None
     keep = ("ok", "status", "reasons", "observation_date", "entry_date", "expiry",
-            "csp_gate", "park_gate")
+            "csp_gate", "park_gate", "calls_only")
     return {**{k: week.get(k) for k in keep}, "candidates": len(week.get("rows") or [])}
 
 

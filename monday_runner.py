@@ -526,7 +526,8 @@ def run_csp_pipeline(context: dict, dry_run: bool = False,
     # website fund; covered calls on wheel shares were already written regardless.
     trend_week = context.get("trend")
     if trend_week and not trend_week.get("csp_gate") and target_fills > 0:
-        why = "QQQ park week (uptrend)" if trend_week.get("park_gate") else "cash week"
+        why = ("no Friday snapshot — covered calls only" if trend_week.get("calls_only")
+               else "QQQ park week (uptrend)" if trend_week.get("park_gate") else "cash week")
         log.info(f"  🚢 Trend filter: put gate closed — {why}; no new puts "
                  f"({target_fills} slot(s) stay open)")
         target_fills = 0
@@ -870,22 +871,27 @@ def run_monday(dry_run: bool = False, progress_callback=None,
     reconcile = _reconcile_before_run(dry_run=dry_run)
 
     # YRVI-MT 🚢: the week's trend decision is the website's frozen Friday snapshot.
-    # Without a valid one the website fund trades nothing that week (no CC, no put,
-    # no QQQ change), so neither does a box — after the reconcile, which only
-    # corrects the cache and isn't a trade.
+    # Without a valid one on the entry day it is a calls-only week, like the website
+    # fund (from 12/21/2026): the wheel's covered calls are still written, but no new
+    # puts open and the QQQ park is left alone, since the week's gates are unknown.
+    # Any other day (a mid-week Run Now on another week's snapshot) trades nothing.
     trend_week = None
     import trend
     if trend.active(get_settings()):
         _phase("trend snapshot")
         trend_week = trend.fetch_snapshot(preview=dry_run)
-        log.info(f"🚢 Trend filter: {trend.describe(trend_week)}")
-        if not trend_week["ok"]:
+        if not trend_week["ok"] and trend.calls_only(trend_week, preview=dry_run):
+            trend_week = trend.calls_only_week(trend_week)
             if not dry_run:
                 _discord_alert(
-                    f"🚢 **YRVI-MT** No trades this week — {trend.describe(trend_week)}. "
-                    "This matches the website's YRVI-MT fund, which also skips a week "
-                    "without a frozen Friday snapshot. Nothing else is needed; next "
-                    "week runs normally once a snapshot is captured.")
+                    f"🚢 **YRVI-MT** {trend.describe(trend_week)}. The website's YRVI-MT "
+                    "fund does the same: its covered calls don't need the Friday plan.")
+        log.info(f"🚢 Trend filter: {trend.describe(trend_week)}")
+        if not trend_week["ok"] and not trend_week.get("calls_only"):
+            if not dry_run:
+                _discord_alert(
+                    f"🚢 **YRVI-MT** No trades today — {trend.describe(trend_week)}. "
+                    "The MT week trades only on its entry day, like the website fund.")
             return {"dry_run": dry_run, "wheel": {}, "csp": {}, "cash_park": None,
                     "cash_park_sale": None, "reconcile": reconcile, "trend": trend_week,
                     "skipped": "trend_snapshot_unavailable"}
@@ -894,8 +900,11 @@ def run_monday(dry_run: bool = False, progress_callback=None,
     # backs this run's puts instead of sitting in QQQ/SGOV (stock has no loan value
     # in a cash/IRA account, so a park is collateral the puts can't use).
     _phase("cash sweep sell")
-    park_sale = (_mt_park_before_run(trend_week, dry_run=dry_run) if trend_week
-                 else _sell_park_before_run(dry_run=dry_run))
+    if trend_week and trend_week.get("calls_only"):
+        park_sale = None   # gates unknown: the QQQ park is neither sold nor added to
+    else:
+        park_sale = (_mt_park_before_run(trend_week, dry_run=dry_run) if trend_week
+                     else _sell_park_before_run(dry_run=dry_run))
 
     # Hand the reconciled holdings straight to the wheel check, rather than
     # letting it re-read state.json — which on a preview would be the stale file,
