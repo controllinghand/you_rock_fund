@@ -564,8 +564,10 @@ export default function ThisWeek() {
                   <div className="text-gray-500 dark:text-gray-600 text-xs">{t.ok ? `Friday ${t.observation_date} close` : t.status}</div>
                 </div>
                 <div className="px-5 py-3 text-sm text-gray-700 dark:text-gray-300">
-                  {!t.ok
-                    ? `No valid snapshot — no MT trades this week unless one is captured (${(t.reasons ?? []).join(', ')}).`
+                  {!t.ok && t.calls_only
+                    ? `No valid snapshot (${(t.reasons ?? []).join(', ')}) — covered calls only: no new puts, QQQ unchanged.`
+                    : !t.ok
+                    ? `No valid snapshot — no MT trades today (${(t.reasons ?? []).join(', ')}).`
                     : t.csp_gate ? `Puts OPEN: SPY closed at or below its 50-day average. ${t.candidates} ranked name(s) from the website snapshot.`
                     : t.park_gate ? 'Uptrend: no new puts; spare cash holds QQQ (held across weeks).'
                     : 'Both gates closed: no new puts, cash stays cash.'}
@@ -677,6 +679,8 @@ export default function ThisWeek() {
               <div className="text-gray-500">{
                 screener.skipped === 'trend_snapshot_unavailable'
                   ? "No MT trades this week — the website's Friday snapshot isn't available"
+                  : screener.trend?.calls_only
+                  ? "No new puts this week — no Friday snapshot (covered calls only)"
                   : screener.trend?.ok && !screener.trend.csp_gate
                   ? `No new puts this week — trend gate closed (${screener.trend.park_gate ? 'QQQ park week' : 'cash week'})`
                   : screener.trend?.ok

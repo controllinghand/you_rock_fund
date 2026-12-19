@@ -105,10 +105,34 @@ def fetch_snapshot(preview: bool = False) -> dict:
         return _unavailable("request_failed", [type(e).__name__])
 
 
+# A snapshot exists, but for another day: a mid-week Run Now must not act on it.
+_NOT_CALLS_ONLY = {"not_entry_day"}
+
+
+def calls_only(week: dict, preview: bool = False, today: date | None = None) -> bool:
+    """No valid snapshot on the week's entry day → a calls-only week: the wheel's
+    covered calls are still written, no new puts, the QQQ park untouched. The
+    website's YRVI-MT fund runs the same rule from 12/21/2026 (greer_project #102):
+    11/20–12/11/2026 froze no snapshot and it wrote no calls for four weeks. A live
+    run qualifies only on the first trading day of the week (the entry day)."""
+    if week.get("ok") or week.get("status") in _NOT_CALLS_ONLY:
+        return False
+    if preview:
+        return True
+    from market_calendar import is_first_trading_day_of_week
+    return is_first_trading_day_of_week(today or _today_ny())
+
+
+def calls_only_week(week: dict) -> dict:
+    """The week the Monday run carries when calls_only(): both gates shut, flagged."""
+    return {**week, "csp_gate": False, "park_gate": False, "calls_only": True}
+
+
 def describe(mt: dict) -> str:
     """One line for logs and Discord."""
     if not mt.get("ok"):
-        return f"no valid MT snapshot ({mt.get('status')}: {', '.join(mt.get('reasons') or [])})"
+        why = f"no valid MT snapshot ({mt.get('status')}: {', '.join(mt.get('reasons') or [])})"
+        return why + (" — covered calls only, no new puts, QQQ unchanged" if mt.get("calls_only") else "")
     gate = ("puts OPEN (SPY at/below its 50-day)" if mt["csp_gate"]
             else "QQQ park ON (uptrend)" if mt["park_gate"] else "both gates closed — cash")
     return (f"week of {mt['entry_date']} (Friday {mt['observation_date']} close): {gate}, "

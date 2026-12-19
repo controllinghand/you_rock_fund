@@ -63,7 +63,7 @@ directly — it is a symlink into `/data` and rotation would rename the link.
 config.py          → All fund parameters, IBKR credentials, API keys
 screener.py        → Fetches CSP candidates from Render API, filters + scores them
 tenor.py           → `option_tenor` (weekly | monthly; monthly only with csp_only_mode = YRVI-CSP-M): monthly expiry, entry window, next entry
-trend.py           → YRVI-MT 🚢 trend filter: fetches the website's frozen Friday snapshot (/api/targets/csp?strategy=YRVI-MT — gates + ranked candidates); no valid snapshot on the entry day = no MT trades that week
+trend.py           → YRVI-MT 🚢 trend filter: fetches the website's frozen Friday snapshot (/api/targets/csp?strategy=YRVI-MT — gates + ranked candidates); no valid snapshot on the entry day = calls-only week (covered calls, no puts, QQQ untouched; v5.2.171)
 tracks.py          → Named strategy tracks (YRVI / SL / CSP / CSP-M / MT 🚢) — DERIVED from settings via pins, never stored
 position_sizer.py  → Allocates capital across up to 5 positions (accepts budget override)
 trader.py          → IBKR CSP execution: qualify → liquidity check (spread + OI-notional floor) → limit/market escalation
@@ -197,8 +197,13 @@ Step 0 — reconcile (_reconcile_before_run):
 Step 0b — YRVI-MT trend snapshot (trend filter only; trend.active):
   → trend.fetch_snapshot(): the website's frozen Friday decision. A live run needs
     entry_date == today (ET); a preview accepts the upcoming entry day
-  → no valid snapshot → return right after the reconcile: no wheel check, no puts,
-    no sweep (the website fund also skips the week), with a Discord alert on a live run
+  → no valid snapshot on the entry day (first trading day of the week; any time on a
+    preview) → CALLS-ONLY week (trend.calls_only / calls_only_week, v5.2.171): the wheel
+    check still writes covered calls, but both gates are shut (no puts) and the QQQ park
+    is neither sold nor bought, with a Discord alert on a live run. The website fund does
+    the same from 12/21/2026 (greer #102) — 11/20–12/11/2026 froze no snapshot and it
+    wrote no calls for four weeks. A snapshot for ANOTHER day (not_entry_day, e.g. a
+    mid-week Run Now) still returns right after the reconcile: no trades
   → otherwise the week rides in the outcome as `trend`, and into the wheel/CSP context:
     the wheel check NEVER sells wheel shares under the trend filter (no screener-drop,
     stop-loss, earnings or no-viable-CC sale; earnings ignored for CCs, below-cost CCs
@@ -273,7 +278,7 @@ All orders — CSPs, covered calls, stop loss sells — use the same escalation:
   less wheel + open puts; one contract per pick, then balanced by dollars, $100k cap per ticker. VIX spike rule
   (vix.mt_spike_rule, always on with the track): live VIX > 1.75x the mean of its 50 prior daily closes (IBKR,
   else Yahoo) → puts target 0.10 delta (0.07–0.12 window) and must still pay the Min Bid Yield; fails open.
-  The website's YRVI-MT fund (greer yrvi_mt_paper, policy d9f5f77f) runs the same rules — change them together
+  The website's YRVI-MT fund (greer yrvi_mt_paper, policy 1a78ed3c since 12/19/2026; was d9f5f77f) runs the same rules — change them together
 - Sell shares Monday 9:55AM if: csp_only_mode=true (unconditional, uncovered holdings only),
   OR ticker dropped from screener (below the wheel-retention mkt-cap floor),
   OR stop-loss tripped (if enabled), OR (underwater with no CC ≥ cost AND wheel_sell_when_cc_below_assigned=true)
